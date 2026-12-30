@@ -9,6 +9,9 @@
 #   ./install.sh --repos     # only set up third party apt repos
 #   ./install.sh --apt       # only install apt packages
 #   ./install.sh --flatpak   # only install Flatpaks
+#   ./install.sh --services  # only set up background services
+#
+# What gets installed is listed per machine in machines/<hostname>.conf.
 # =============================================================================
 
 set -euo pipefail
@@ -33,6 +36,36 @@ require() {
 }
 
 # =============================================================================
+# MACHINE LIST
+# Loads machines/<hostname>.conf, the complete list for this machine.
+# Containers have generated hostnames, so they use machines/devcontainer.conf.
+# =============================================================================
+load_machine() {
+    local name conf
+    name="$(hostname)"
+    conf="$DOTFILES_DIR/machines/$name.conf"
+    if [[ ! -f "$conf" ]] && [[ -f /.dockerenv || -f /run/.containerenv ]]; then
+        conf="$DOTFILES_DIR/machines/devcontainer.conf"
+    fi
+    if [[ ! -f "$conf" ]]; then
+        error "No install list for this machine: $conf"
+        error "Create it by copying another file in machines/."
+        exit 1
+    fi
+    REPOS=() APT=() FLATPAKS=() TOOLS=() STOW=() SERVICES=()
+    # shellcheck source=/dev/null
+    source "$conf"
+    info "Using install list: ${conf#"$DOTFILES_DIR"/}"
+}
+
+wants_repo() { [[ " ${REPOS[*]} " == *" $1 "* ]]; }
+
+# apt may have converted a .list file to the newer .sources format.
+repo_configured() {
+    [[ -f "/etc/apt/sources.list.d/$1.list" || -f "/etc/apt/sources.list.d/$1.sources" ]]
+}
+
+# =============================================================================
 # THIRD PARTY REPOS
 # Adds vendor apt repos for software not in the standard Ubuntu repos.
 # Idempotent — skips repos that are already configured.
@@ -47,7 +80,9 @@ do_third_party_repos() {
     fi
 
     # 1Password
-    if [[ ! -f /etc/apt/sources.list.d/1password.list ]]; then
+    if ! wants_repo 1password; then
+        :
+    elif ! repo_configured 1password; then
         info "  Adding 1Password repo"
         curl -sS https://downloads.1password.com/linux/keys/1password.asc \
             | sudo gpg --dearmor \
@@ -59,7 +94,9 @@ do_third_party_repos() {
     fi
 
     # Visual Studio Code
-    if [[ ! -f /etc/apt/sources.list.d/vscode.list ]]; then
+    if ! wants_repo vscode; then
+        :
+    elif ! repo_configured vscode; then
         info "  Adding VS Code repo"
         curl -sS https://packages.microsoft.com/keys/microsoft.asc \
             | sudo gpg --dearmor \
@@ -71,7 +108,9 @@ do_third_party_repos() {
     fi
 
     # Google Chrome
-    if [[ ! -f /etc/apt/sources.list.d/google-chrome.list ]]; then
+    if ! wants_repo chrome; then
+        :
+    elif ! repo_configured google-chrome; then
         info "  Adding Google Chrome repo"
         curl -sS https://dl.google.com/linux/linux_signing_key.pub \
             | sudo gpg --dearmor \
@@ -83,7 +122,9 @@ do_third_party_repos() {
     fi
 
     # Mozilla Firefox (native deb, not snap)
-    if [[ ! -f /etc/apt/sources.list.d/mozilla.list ]]; then
+    if ! wants_repo mozilla; then
+        :
+    elif ! repo_configured mozilla; then
         info "  Adding Mozilla repo"
         sudo install -d -m 0755 /etc/apt/keyrings
         curl -sS https://packages.mozilla.org/apt/repo-signing-key.gpg \
@@ -98,7 +139,9 @@ do_third_party_repos() {
     fi
 
     # Tailscale
-    if [[ ! -f /etc/apt/sources.list.d/tailscale.list ]]; then
+    if ! wants_repo tailscale; then
+        :
+    elif ! repo_configured tailscale; then
         info "  Adding Tailscale repo"
         local codename
         codename=$(lsb_release -cs 2>/dev/null || echo "noble")
@@ -110,14 +153,27 @@ do_third_party_repos() {
         info "  Tailscale repo already configured — skipping"
     fi
 
+    # NAPS2
+    if ! wants_repo naps2; then
+        :
+    elif ! repo_configured naps2; then
+        info "  Adding NAPS2 repo"
+        sudo install -d -m 0755 /etc/apt/keyrings
+        curl -fsSL https://www.naps2.com/naps2-public.pgp \
+            | gpg --dearmor \
+            | sudo tee /etc/apt/keyrings/naps2.gpg > /dev/null
+        echo "deb [signed-by=/etc/apt/keyrings/naps2.gpg] https://downloads.naps2.com ./" \
+            | sudo tee /etc/apt/sources.list.d/naps2.list > /dev/null
+    else
+        info "  NAPS2 repo already configured — skipping"
+    fi
+
     info "Third party repos complete."
 }
 
 # =============================================================================
 # APT PACKAGES
-# Reads apt/packages.txt — one package name per line.
-# Lines starting with # are comments. Blank lines are ignored.
-# Also reads apt/packages.<hostname>.txt if it exists (host-specific packages).
+# Installs the packages in the machine list's APT array.
 # Only runs on apt-based systems (Kubuntu etc.) — skips gracefully otherwise.
 # =============================================================================
 do_apt_packages() {
@@ -128,30 +184,9 @@ do_apt_packages() {
         return
     fi
 
-    local list="$DOTFILES_DIR/apt/packages.txt"
-
-    if [[ ! -f "$list" ]]; then
-        warn "No packages.txt found at $list — skipping."
-        return
-    fi
-
-    sudo apt update -qq
-
-    local packages=()
-    local read_list
-    for read_list in "$list" "$DOTFILES_DIR/apt/packages.$(hostname).txt"; do
-        [[ ! -f "$read_list" ]] && continue
-        while IFS= read -r line; do
-            [[ "$line" =~ ^#.*$ || -z "$line" ]] && continue
-            local pkg
-            pkg=$(echo "$line" | sed 's/#.*//' | xargs)
-            [[ -z "$pkg" ]] && continue
-            packages+=("$pkg")
-        done < "$read_list"
-    done
-
-    if [[ ${#packages[@]} -gt 0 ]]; then
-        sudo apt install -y --allow-downgrades "${packages[@]}" || \
+    if [[ ${#APT[@]} -gt 0 ]]; then
+        sudo apt update -qq
+        sudo apt install -y --allow-downgrades "${APT[@]}" || \
             warn "Some packages failed to install — check output above"
     fi
 
@@ -168,24 +203,8 @@ do_stow() {
     info "Stowing dotfiles into $STOW_TARGET"
     require stow
 
-    # Packages to stow — add new directories here as you create them
-    local packages=(
-        zsh
-        git
-        ssh
-        tmux
-        lazygit
-        autostart
-    )
-
-    # KDE config only on KDE Plasma systems
-    if [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
-        packages+=(kde)
-    else
-        info "  skipping kde (not a KDE session)"
-    fi
-
-    for pkg in "${packages[@]}"; do
+    local pkg
+    for pkg in "${STOW[@]}"; do
         if [[ -d "$DOTFILES_DIR/$pkg" ]]; then
             info "  stow: $pkg"
             stow --restow \
@@ -207,20 +226,16 @@ do_stow() {
 
 # =============================================================================
 # FLATPAKS
-# Reads flatpaks/flatpaks.txt — one App ID per line.
-# Lines starting with # are comments. Blank lines are ignored.
+# Installs the App IDs in the machine list's FLATPAKS array.
 # Only installs missing Flatpaks; already-installed ones are skipped.
 # =============================================================================
 do_flatpaks() {
     info "Installing Flatpaks"
-    require flatpak
-
-    local list="$DOTFILES_DIR/flatpaks/flatpaks.txt"
-
-    if [[ ! -f "$list" ]]; then
-        warn "No flatpaks.txt found at $list — skipping."
+    if [[ ${#FLATPAKS[@]} -eq 0 ]]; then
+        info "  none listed for this machine"
         return
     fi
+    require flatpak
 
     # Ensure Flathub is present
     if ! flatpak remotes | grep -q flathub; then
@@ -236,12 +251,8 @@ do_flatpaks() {
     local installed
     installed=$(flatpak list --app --columns=application 2>/dev/null)
 
-    while IFS= read -r line; do
-        [[ "$line" =~ ^#.*$ || -z "$line" ]] && continue
-        local app_id
-        app_id=$(echo "$line" | sed 's/#.*//' | xargs)
-        [[ -z "$app_id" ]] && continue
-
+    local app_id
+    for app_id in "${FLATPAKS[@]}"; do
         if echo "$installed" | grep -qx "$app_id"; then
             info "  already installed: $app_id"
         else
@@ -249,7 +260,7 @@ do_flatpaks() {
             flatpak install --user --noninteractive flathub "$app_id" || \
                 warn "  failed to install $app_id — skipping"
         fi
-    done < "$list"
+    done
 
     info "Flatpaks complete."
 }
@@ -351,6 +362,63 @@ do_lazygit() {
 }
 
 # =============================================================================
+# TOOLS AND SERVICES
+# =============================================================================
+do_tools() {
+    local tool
+    for tool in "${TOOLS[@]}"; do
+        case "$tool" in
+            devpod)  do_devpod ;;
+            claude)  do_claude_code ;;
+            lazygit) do_lazygit ;;
+            *)       warn "Unknown tool in machine list: $tool" ;;
+        esac
+        echo
+    done
+}
+
+# Unit files are copied, not stowed, so systemd never writes into this repo.
+install_user_timer() {
+    local name="$1" src="$DOTFILES_DIR/services/$1"
+    install -Dm644 -t "$HOME/.config/systemd/user" "$src/$name.service" "$src/$name.timer"
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$name.timer"
+}
+
+do_services() {
+    info "Setting up services"
+    local service src
+    for service in "${SERVICES[@]}"; do
+        src="$DOTFILES_DIR/services/$service"
+        info "  $service"
+        case "$service" in
+            auto-updates)
+                sudo install -Dm644 "$src/52-auto-updates" /etc/apt/apt.conf.d/52-auto-updates
+                sudo install -Dm644 "$src/overnight.conf" \
+                    /etc/systemd/system/apt-daily-upgrade.timer.d/overnight.conf
+                sudo systemctl daemon-reload
+                sudo systemctl restart apt-daily-upgrade.timer
+                ;;
+            flatpak-update)
+                install_user_timer flatpak-update
+                ;;
+            paperless-upload)
+                mkdir -p "$HOME/Scans/to-paperless" "$HOME/Scans/uploaded"
+                install -d -m 0700 "$HOME/.config/paperless-upload"
+                install -Dm755 "$src/paperless-upload" "$HOME/.local/bin/paperless-upload"
+                install_user_timer paperless-upload
+                [[ -s "$HOME/.config/paperless-upload/token" ]] || \
+                    warn "  Paperless API token not set — see RUNBOOK.md"
+                ;;
+            *)
+                warn "  Unknown service in machine list: $service"
+                ;;
+        esac
+    done
+    info "Services complete."
+}
+
+# =============================================================================
 # CHANGE DEFAULT SHELL TO ZSH
 # Only runs if the current shell is not already zsh.
 # =============================================================================
@@ -399,11 +467,16 @@ main() {
     echo
 
     case "${1:-all}" in
+        all|--stow|--repos|--apt|--flatpak|--services) load_machine ;;
+    esac
+
+    case "${1:-all}" in
         --stow)      do_stow ;;
         --repos)     do_third_party_repos ;;
         --apt)       do_apt_packages ;;
         --flatpak)         do_flatpaks ;;
-	--devpod)          do_devpod ;;
+        --services)        do_services ;;
+        --devpod)          do_devpod ;;
         --claude)          do_claude_code ;;
         --lazygit)         do_lazygit ;;
         all)
@@ -411,21 +484,18 @@ main() {
             echo
             do_apt_packages
             echo
-            do_devpod
-	    echo
-            do_claude_code
-            echo
-            do_lazygit
-            echo
+            do_tools
             do_stow
             echo
             do_shell
             echo
             do_flatpaks
+            echo
+            do_services
             ;;
         *)
             error "Unknown option: $1"
-            echo "Usage: $0 [--stow | --repos | --apt | --flatpak | --devpod | --claude | --lazygit]"
+            echo "Usage: $0 [--stow | --repos | --apt | --flatpak | --services | --devpod | --claude | --lazygit]"
             exit 1
             ;;
     esac

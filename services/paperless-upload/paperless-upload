@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Upload PDFs from ~/Scans/to-paperless, then move them to ~/Scans/uploaded.
+# Files that fail to upload stay put and are retried on the next run.
+set -euo pipefail
+
+URL="${PAPERLESS_URL:-https://paperless.fiddlestick.org}"
+INBOX="$HOME/Scans/to-paperless"
+DONE="$HOME/Scans/uploaded"
+TOKEN_FILE="$HOME/.config/paperless-upload/token"
+
+mkdir -p "$INBOX" "$DONE"
+if [[ ! -s "$TOKEN_FILE" ]]; then
+    echo "No API token in $TOKEN_FILE" >&2
+    exit 1
+fi
+token="$(<"$TOKEN_FILE")"
+failed=0
+
+# Skip files changed in the last minute or so: they may still be being written.
+while IFS= read -r -d '' file; do
+    escaped="${file//\\/\\\\}"
+    escaped="${escaped//\"/\\\"}"
+    if curl -fsS --max-time 300 -o /dev/null \
+        -H @<(printf 'Authorization: Token %s\n' "$token") \
+        -F "document=@\"$escaped\"" \
+        "$URL/api/documents/post_document/"; then
+        mv --backup=numbered -- "$file" "$DONE/"
+        echo "Uploaded: ${file##*/}"
+    else
+        echo "Will retry: ${file##*/}" >&2
+        failed=1
+    fi
+done < <(find "$INBOX" -maxdepth 1 -type f -iname '*.pdf' -mmin +1 -print0)
+
+exit "$failed"

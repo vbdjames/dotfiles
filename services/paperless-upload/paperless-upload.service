@@ -1,0 +1,6 @@
+[Unit]
+Description=Upload scans to Paperless
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/paperless-upload

@@ -1,0 +1,16 @@
+// Installed by dotfiles/install.sh. Adds to Ubuntu's 50unattended-upgrades.
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}-updates";
+};
+Unattended-Upgrade::Origins-Pattern {
+    "site=packages.mozilla.org";
+    "site=dl.google.com";
+    "site=downloads.1password.com";
+    "site=packages.microsoft.com";
+    "site=downloads.naps2.com";
+};
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:00";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

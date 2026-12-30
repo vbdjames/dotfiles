@@ -11,9 +11,10 @@ dotfiles/
 ├── install.sh                  # idempotent bootstrap — run this on a fresh install
 ├── .gitignore
 │
-├── apt/
-│   ├── packages.txt            # system packages to install via apt (Ubuntu-based)
-│   └── packages.<hostname>.txt # host-specific packages (optional, auto-loaded)
+├── machines/
+│   └── <hostname>.conf         # everything install.sh puts on that machine
+│
+├── services/                   # background jobs, installed by install.sh
 │
 ├── zsh/                        # stow package → symlinks into ~
 │   ├── .zshrc
@@ -34,19 +35,16 @@ dotfiles/
 │   └── .config/tmux/
 │       └── tmux.conf
 │
-├── flatpaks/
-│   └── flatpaks.txt            # list of Flatpak App IDs to install
-│
 └── lazygit/                    # stow package → symlinks into ~
     └── .config/lazygit/
         └── config.yml
 ```
 
-Each top-level directory (except `apt/` and `flatpaks/`) is a
+Each top-level directory (except `machines/` and `services/`) is a
 **Stow package**. Stow mirrors the directory tree inside each package into `$HOME`,
 creating symlinks. So `dotfiles/zsh/.zshrc` becomes `~/.zshrc`.
 
-The `kde` package is only stowed when `$XDG_CURRENT_DESKTOP` contains `KDE`.
+Each machine stows only the packages in its list's `STOW` array.
 
 ---
 
@@ -76,19 +74,13 @@ git add -p && git commit -m "zsh: add alias for kubectl" && git push
 
 ### Adding a system package
 
-```bash
-echo "package-name" >> apt/packages.txt
-./install.sh --apt
-git add apt/packages.txt && git commit -m "apt: add package-name"
-```
+Add it to the `APT` array in `machines/<hostname>.conf` for each machine that
+should have it, then run `./install.sh --apt`.
 
 ### Adding a new Flatpak
 
-```bash
-echo "com.example.App" >> flatpaks/flatpaks.txt
-./install.sh --flatpak
-git add flatpaks/flatpaks.txt && git commit -m "flatpaks: add App"
-```
+Add its App ID to the `FLATPAKS` array in the same file, then run
+`./install.sh --flatpak`.
 
 ### Re-stowing after adding new files
 
@@ -104,6 +96,7 @@ If you add a new config file to a package directory:
 ./install.sh --repos     # only set up third-party apt repos
 ./install.sh --apt       # only install apt packages
 ./install.sh --flatpak   # only install Flatpaks
+./install.sh --services  # only set up background services
 ./install.sh --devpod    # only install/configure DevPod
 ./install.sh --claude    # only install Claude Code
 ```

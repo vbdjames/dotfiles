@@ -17,11 +17,9 @@ Fresh install runbook for Ubuntu-based systems.
 1. Boot from your Ubuntu-based installer
 2. Follow the installer — set up disk, user account, timezone
 3. Select **minimal installation** to keep the base clean
-4. **Choose your hostname carefully.** The bootstrap uses it to automatically
-   load machine-specific packages: if `apt/packages.<hostname>.txt` exists in
-   this repo it will be installed alongside the base packages. Pick a short,
-   memorable name and create a matching file in `apt/` for each machine you
-   manage (e.g. `apt/packages.sophie.txt`).
+4. **Choose your hostname carefully.** The bootstrap uses it to find the
+   machine's install list, `machines/<hostname>.conf`, and stops if there isn't
+   one. Create that file first by copying another machine's.
 5. Complete the install and reboot
 
 ---
@@ -52,6 +50,8 @@ before the bootstrap, as it requires a browser download.
 sudo apt install ./synaptics-repository-keyring.deb
 ```
 
+**polychrest:** do [these checks](#before-installing) before installing the OS.
+
 ---
 
 ## Step 4 — Clone dotfiles via HTTPS
@@ -68,14 +68,9 @@ chmod +x install.sh
 
 This will:
 
-- Add third party apt repos (1Password, Chrome, Mozilla Firefox)
-- Install all apt packages from `apt/packages.txt` and `apt/packages.<hostname>.txt` if it exists
-- Install the DevPod CLI
-- Install Claude Code
-- Install lazygit
-- Stow all config packages (zsh, git, ssh, tmux, lazygit; and kde on KDE systems)
+- Add the third party apt repos, apt packages, tools, config packages, Flatpaks
+  and services listed in `machines/<hostname>.conf`
 - Change default shell to zsh
-- Install all Flatpaks from `flatpaks/flatpaks.txt`
 
 Reboot after it completes:
 
@@ -146,6 +141,73 @@ Obsidian is installed as a Flatpak via `install.sh`. After launch:
 Once KDE is configured to your liking, export and track the settings:
 
 See [`kde/README.md`](kde/README.md) in the dotfiles repo for instructions.
+
+---
+
+## polychrest: media and scanning
+
+HP EliteBook 850 G5, connected to the big screen by HDMI.
+
+### Before installing
+
+1. In the BIOS (F10 at power-on), look for **Battery Health Manager** and choose
+   the option that maximizes battery health, if it's there.
+2. Boot the Kubuntu 26.04 USB in its live session. Check Wi-Fi, picture and sound
+   on the big screen, and playback from each streaming service in Firefox.
+3. Plug in the ScanSnap S510M, open its feeder cover, and run:
+
+```bash
+sudo apt update && sudo apt install -y sane-utils
+scanimage -L
+```
+
+During the install, use hostname `polychrest` and username `djames`, and require
+a password to log in. Then follow Steps 2 to 8 above.
+
+### Scanning to Paperless
+
+1. In Paperless, go to **Settings → API** and generate a token. Save it on polychrest:
+
+```bash
+install -m 600 /dev/null ~/.config/paperless-upload/token
+nano ~/.config/paperless-upload/token
+```
+
+2. In NAPS2, create a profile for the S510M with the SANE driver, two-sided
+   feeder, 300 dpi.
+3. Leave OCR off (Paperless does it) and set the profile to auto-save PDFs to
+   `~/Scans/to-paperless`.
+
+Scans upload within about two minutes and then move to `~/Scans/uploaded`.
+Nothing deletes them from there. If uploads stop, check:
+
+```bash
+journalctl --user -u paperless-upload -n 20
+```
+
+### System Settings
+
+- **Power Management, on AC power:** never sleep; turn the screen off after
+  15 minutes; do nothing when the lid closes.
+- **Screen Locking:** lock automatically after 15 minutes.
+- **Default Applications:** Firefox as the web browser.
+- **Display, lid open:** extend to the big screen, don't mirror. Then close and
+  open the lid to check that both arrangements work.
+- **Sound:** choose the HDMI output, and check it again with the lid closed.
+
+Then play a video for more than 15 minutes to check that the screen stays on.
+
+### Automatic updates
+
+Ubuntu and vendor packages update at about 2 a.m., with a restart at 4 a.m. if one
+is needed. Flatpaks update at 3 a.m., or at the next login if missed. Check with:
+
+```bash
+sudo unattended-upgrade --dry-run --debug
+systemctl --user list-timers
+```
+
+lazygit isn't updated automatically.
 
 ---
 
