@@ -410,6 +410,23 @@ do_services() {
                 [[ -s "$HOME/.config/paperless-upload/token" ]] || \
                     warn "  Paperless API token not set — see RUNBOOK.md"
                 ;;
+            epson-scanner)
+                # The scanner doesn't answer SANE's autodiscovery, so name it.
+                local sane_conf=/etc/sane.d/epsonds.conf scanner="net EPSONFC85CC.lan"
+                if [[ ! -f "$sane_conf" ]]; then
+                    warn "  $sane_conf not found — is sane-utils installed?"
+                elif ! grep -qxF "$scanner" "$sane_conf"; then
+                    echo "$scanner" | sudo tee -a "$sane_conf" > /dev/null
+                fi
+                # Never overwrite NAPS2 profiles that already exist.
+                local profiles="$HOME/.config/naps2/profiles.xml"
+                if [[ -e "$profiles" ]]; then
+                    info "  NAPS2 profiles already exist — leaving them alone"
+                else
+                    mkdir -p "$(dirname "$profiles")"
+                    sed "s|@HOME@|$HOME|" "$src/profiles.xml" > "$profiles"
+                fi
+                ;;
             *)
                 warn "  Unknown service in machine list: $service"
                 ;;

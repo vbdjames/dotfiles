@@ -155,38 +155,14 @@ HP EliteBook 850 G5, connected to the big screen by HDMI.
    the option that maximizes battery health, if it's there.
 2. Boot the Kubuntu 26.04 USB in its live session. Check Wi-Fi, picture and sound
    on the big screen, and playback from each streaming service in Firefox.
-3. Plug in the ScanSnap S510M, open its feeder cover, and run:
+3. Turn on the Epson FF-680W and check that the live session can reach it:
 
 ```bash
-sudo apt update && sudo apt install -y sane-utils
-scanimage -L
+ping -c 3 EPSONFC85CC.lan
 ```
 
 During the install, use hostname `polychrest` and username `djames`, and require
 a password to log in. Then follow Steps 2 to 8 above.
-
-### Scanning to Paperless
-
-1. Copy the existing Paperless admin token from `~/.zshrc.local` on the other
-   laptop. Don't regenerate it, or that laptop's uploads will stop working. Save
-   it on polychrest:
-
-```bash
-install -m 600 /dev/null ~/.config/paperless-upload/token
-nano ~/.config/paperless-upload/token
-```
-
-2. In NAPS2, create a profile for the S510M with the SANE driver, two-sided
-   feeder, 300 dpi.
-3. Leave OCR off (Paperless does it) and set the profile to auto-save PDFs to
-   `~/Scans/to-paperless`.
-
-Scans upload within about three minutes and then move to `~/Scans/uploaded`.
-Nothing deletes them from there. If uploads stop, check:
-
-```bash
-journalctl --user -u paperless-upload -n 20
-```
 
 ### System Settings
 
@@ -211,6 +187,53 @@ systemctl --user list-timers
 ```
 
 lazygit isn't updated automatically.
+
+---
+
+## Scanning to Paperless *(polychrest and sophie)*
+
+The Epson FF-680W scans over the network, so it needs no USB cable. `install.sh`
+adds its network name, `EPSONFC85CC.lan`, to `/etc/sane.d/epsonds.conf`, and
+installs a NAPS2 profile if that computer doesn't have any profiles yet.
+
+1. Save the existing Paperless admin token, which is in `~/.zshrc.local` on
+   sophie. Don't regenerate it, or anything already using it will stop working.
+   Do this on each computer, because the upload service doesn't read
+   `~/.zshrc.local`:
+
+```bash
+install -m 600 /dev/null ~/.config/paperless-upload/token
+nano ~/.config/paperless-upload/token
+```
+
+2. Check that the scanner is listed as `epsonds:net:EPSONFC85CC.lan`:
+
+```bash
+scanimage -L
+```
+
+3. In NAPS2, load a document, choose **Epson to Paperless** and click **Scan**.
+
+If the profile isn't there, create it with these settings:
+
+- **Driver:** SANE
+- **Device:** FF-680W (epsonds), not the airscan one, whose name can change
+- **Paper source:** Duplex
+- **Page size:** Letter
+- **Resolution and color:** 300 dpi, color
+- **OCR:** off (Paperless does it)
+- **Auto Save:** one file per scan, to
+  `/home/djames/Scans/to-paperless/$(YYYY)-$(MM)-$(DD)_$(hh)$(mm)$(ss).pdf`
+
+Every PDF in `~/Scans/to-paperless` uploads within about three minutes and then
+moves to `~/Scans/uploaded`. Nothing deletes them from there. If uploads stop,
+check:
+
+```bash
+journalctl --user -u paperless-upload -n 20
+```
+
+The older ScanSnap S510M wouldn't power on in December 2026, so it isn't used.
 
 ---
 
