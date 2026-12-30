@@ -114,9 +114,8 @@ ssh -T git@github.com
 
 Thunderbird is installed as a Flatpak via `install.sh`. After launch:
 
-1. Use the account setup wizard to add each account:
-   - **Gmail accounts (x2)** — OAuth2, opens a Google sign-in popup
-   - **Fastmail** — OAuth2 auto-detected
+1. Use the account setup wizard to add the same accounts as on your other
+   computer. Each opens a sign-in window.
 2. Enable unified inbox: **View → Folders → Unified Folders**
 
 ---
@@ -132,7 +131,9 @@ Obsidian is installed as a Flatpak via `install.sh`. After launch:
      - Active community plugins list: ON
      - Installed community plugins: ON
    - Close and re-open Obsidian
-2. Enable Remix Icons: Iconize → Add predefined icon pack
+2. Go to **Settings → Community plugins** and turn on community plugins, then
+   close and re-open Obsidian. This setting doesn't sync between computers.
+3. Enable Remix Icons: Iconize → Add predefined icon pack
 
 ---
 
@@ -166,7 +167,9 @@ a password to log in. Then follow Steps 2 to 8 above.
 
 ### Scanning to Paperless
 
-1. In Paperless, go to **Settings → API** and generate a token. Save it on polychrest:
+1. Copy the existing Paperless admin token from `~/.zshrc.local` on the other
+   laptop. Don't regenerate it, or that laptop's uploads will stop working. Save
+   it on polychrest:
 
 ```bash
 install -m 600 /dev/null ~/.config/paperless-upload/token
@@ -178,7 +181,7 @@ nano ~/.config/paperless-upload/token
 3. Leave OCR off (Paperless does it) and set the profile to auto-save PDFs to
    `~/Scans/to-paperless`.
 
-Scans upload within about two minutes and then move to `~/Scans/uploaded`.
+Scans upload within about three minutes and then move to `~/Scans/uploaded`.
 Nothing deletes them from there. If uploads stop, check:
 
 ```bash
