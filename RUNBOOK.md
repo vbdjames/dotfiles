@@ -196,10 +196,10 @@ The Epson FF-680W scans over the network, so it needs no USB cable. `install.sh`
 adds its network name, `EPSONFC85CC.lan`, to `/etc/sane.d/epsonds.conf`, and
 installs a NAPS2 profile if that computer doesn't have any profiles yet.
 
-1. Save the existing Paperless admin token, which is in `~/.zshrc.local` on
-   sophie. Don't regenerate it, or anything already using it will stop working.
-   Do this on each computer, because the upload service doesn't read
-   `~/.zshrc.local`:
+1. Save the existing Paperless admin token. Copy it from
+   `~/.config/paperless-upload/token` on a computer that already uploads, or sign
+   in to Paperless as `admin` and open **My Profile**. Don't regenerate it, or
+   anything already using it will stop working:
 
 ```bash
 install -m 600 /dev/null ~/.config/paperless-upload/token
